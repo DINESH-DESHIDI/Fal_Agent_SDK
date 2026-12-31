@@ -1,5 +1,11 @@
 import type { AgentAnswer, AgentTurnResult } from "../types/agent";
 
+const API_BASE_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
+
+function apiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
+}
+
 export interface HealthStatus {
   ok: boolean;
   configured: boolean;
@@ -19,7 +25,7 @@ export class ApiClientError extends Error {
 }
 
 export async function fetchHealth(): Promise<HealthStatus> {
-  const res = await fetch("/api/health");
+  const res = await fetch(apiUrl("/api/health"));
   if (!res.ok) {
     throw new ApiClientError("Backend server is unreachable.", "SERVER_UNREACHABLE", res.status);
   }
@@ -66,7 +72,7 @@ function buildTurnRequestInit(params: Omit<StreamTurnParams, "onUpdate">): Reque
 }
 
 export async function streamAgentTurn(params: StreamTurnParams): Promise<AgentTurnResult> {
-  const res = await fetch("/api/agent/stream", buildTurnRequestInit(params));
+  const res = await fetch(apiUrl("/api/agent/stream"), buildTurnRequestInit(params));
 
   if (!res.ok) {
     let message = `Request failed with status ${res.status}.`;
@@ -156,7 +162,7 @@ export async function answerPendingInput(params: {
   inputRequestId: string;
   answer: AgentAnswer;
 }): Promise<AgentTurnResult> {
-  const res = await fetch("/api/agent/answer", {
+  const res = await fetch(apiUrl("/api/agent/answer"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
@@ -176,7 +182,7 @@ export async function answerPendingInput(params: {
 }
 
 export async function cancelAgentResponse(responseId: string): Promise<AgentTurnResult> {
-  const res = await fetch("/api/agent/cancel", {
+  const res = await fetch(apiUrl("/api/agent/cancel"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ responseId }),
