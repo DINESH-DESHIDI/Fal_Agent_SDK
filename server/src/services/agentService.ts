@@ -10,7 +10,6 @@ import type {
 } from "@fal-ai/client";
 import { AppError, getServerConfig } from "../config/env.js";
 import {
-  AUTHORIZED_MODELS,
   isAuthorizedEditModel,
   isAuthorizedTextToImageModel,
   validateModelSelection,
@@ -58,8 +57,6 @@ export interface RunAgentTurnInput {
   };
   signal?: AbortSignal;
 }
-
-const AUTHORIZED_ID_LIST = AUTHORIZED_MODELS.map((m) => m.id).join(", ");
 
 function extractModelFromMetadataOrActivities(
   artifact: AgentArtifact,
@@ -246,10 +243,6 @@ export class AgentService {
       signal: input.signal,
       timeoutMs: requestTimeoutMs,
     });
-
-    if (response.status === "failed" && response.error) {
-      return normalizeAgentResponse(response, uploadedImageUrl, input.model);
-    }
 
     return normalizeAgentResponse(response, uploadedImageUrl, input.model);
   }

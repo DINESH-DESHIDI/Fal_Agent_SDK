@@ -7,9 +7,29 @@ import {
   streamAgentTurn,
 } from "./api/agentApi";
 import { ChatWorkspace } from "./components/ChatWorkspace";
+import type { PromptSubmitPayload } from "./components/PromptComposer";
 import { Sidebar } from "./components/Sidebar";
 import { WelcomeScreen } from "./components/WelcomeScreen";
-import type { AgentAnswer, ChatMessage, Conversation } from "./types/agent";
+import type {
+  AgentAnswer,
+  AgentTurnResult,
+  ChatMessage,
+  Conversation,
+} from "./types/agent";
+
+function applyTurnResult(msg: ChatMessage, result: AgentTurnResult): ChatMessage {
+  return {
+    ...msg,
+    responseId: result.responseId,
+    status: result.status,
+    phase: result.phase,
+    text: result.outputText,
+    images: result.images,
+    activities: result.activities,
+    pendingInputs: result.pendingInputs,
+    error: result.error?.message ?? null,
+  };
+}
 import {
   buildConversationTitle,
   clearAllConversations,
@@ -76,12 +96,7 @@ export function App() {
   const runTurn = async (
     targetConvId: string,
     falConversationId: string | undefined,
-    params: {
-      prompt: string;
-      model: string;
-      aspectRatio: string;
-      imageFile: File | null;
-    }
+    params: PromptSubmitPayload
   ) => {
     const now = new Date().toISOString();
     const userMsg: ChatMessage = {
@@ -139,17 +154,7 @@ export function App() {
           updateAssistantMessage(
             targetConvId,
             assistantMsgId,
-            (msg) => ({
-              ...msg,
-              responseId: snapshot.responseId,
-              status: snapshot.status,
-              phase: snapshot.phase,
-              text: snapshot.outputText,
-              images: snapshot.images,
-              activities: snapshot.activities,
-              pendingInputs: snapshot.pendingInputs,
-              error: snapshot.error?.message ?? null,
-            }),
+            (msg) => applyTurnResult(msg, snapshot),
             snapshot.conversationId
           );
         },
@@ -182,12 +187,7 @@ export function App() {
     }
   };
 
-  const handleStartNewConversation = async (params: {
-    prompt: string;
-    model: string;
-    aspectRatio: string;
-    imageFile: File | null;
-  }) => {
+  const handleStartNewConversation = async (params: PromptSubmitPayload) => {
     const newConvId = createId("conv");
     const now = new Date().toISOString();
     const newConversation: Conversation = {
@@ -204,12 +204,7 @@ export function App() {
     await runTurn(newConvId, undefined, params);
   };
 
-  const handleSendFollowUp = async (params: {
-    prompt: string;
-    model: string;
-    aspectRatio: string;
-    imageFile: File | null;
-  }) => {
+  const handleSendFollowUp = async (params: PromptSubmitPayload) => {
     if (!activeConversation) return;
     await runTurn(activeConversation.id, activeConversation.falConversationId, params);
   };
@@ -236,17 +231,7 @@ export function App() {
       updateAssistantMessage(
         activeConversation.id,
         targetMsg.id,
-        (msg) => ({
-          ...msg,
-          responseId: result.responseId,
-          status: result.status,
-          phase: result.phase,
-          text: result.outputText,
-          images: result.images,
-          activities: result.activities,
-          pendingInputs: result.pendingInputs,
-          error: result.error?.message ?? null,
-        }),
+        (msg) => applyTurnResult(msg, result),
         result.conversationId
       );
     } catch (err) {

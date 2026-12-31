@@ -29,7 +29,6 @@ export function createApp(agentService: AgentService = new AgentService()) {
     });
   });
 
-  // Global error handler — never expose stack traces or secret keys
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const mapped = mapErrorToHttp(err);
     res.status(mapped.statusCode).json(mapped.payload);
