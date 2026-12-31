@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # AI Creative Agent
 
 A full-stack conversational AI creative studio web application built with the official **fal Agent SDK** (`@fal-ai/client@1.11.0-alpha.4`), React, TypeScript, and Express. Users can describe image generation or image editing tasks in natural language, upload reference images for studio restyling, view real-time agent execution progress, download generated assets, and continue multi-turn creative conversations.
@@ -134,3 +135,6 @@ npm run test:integration --prefix server
 - **Edit Model Pinning in SDK**: `@fal-ai/client@1.11.0-alpha.4` exposes `AgentGenerationTask` with `"text-to-image"` in `generation_settings_overrides.preferredModels`, without a separate `"image-editing"` key. When an edit model is chosen, the backend validates it against the 2 authorized edit models and passes an explicit system constraint in the prompt alongside the uploaded `input_image`.
 - **Browser Storage**: Conversations are persisted in `localStorage` without a backend database; clearing browser storage removes local history.
 - **Playwright E2E**: Automated unit/component tests use mocked SDK responses; live end-to-end generation requires a valid `FAL_KEY` with available credits.
+=======
+# Fal_Agent_SDK
+>>>>>>> 7c96eec86b30d5bf82a1504c46694ccb3cd273d2
