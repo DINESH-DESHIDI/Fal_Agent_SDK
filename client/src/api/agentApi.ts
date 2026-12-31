@@ -1,9 +1,80 @@
 import type { AgentAnswer, AgentTurnResult } from "../types/agent";
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
+const AUTH_TOKEN_KEY = "ai_creative_agent_token_v1";
 
 function apiUrl(path: string): string {
   return `${API_BASE_URL}${path}`;
+}
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null): void {
+  try {
+    if (token) {
+      localStorage.setItem(AUTH_TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function loginUser(id: string, password: string): Promise<{ id: string }> {
+  const res = await fetch(apiUrl("/api/auth/login"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, password }),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    const err = data as { error?: { code?: string; message?: string } };
+    throw new ApiClientError(
+      err.error?.message || "Invalid login ID or password.",
+      err.error?.code || "INVALID_CREDENTIALS",
+      res.status
+    );
+  }
+
+  const body = data as { token: string; user: { id: string } };
+  setAuthToken(body.token);
+  return body.user;
+}
+
+export async function verifySession(): Promise<{ id: string } | null> {
+  const token = getAuthToken();
+  if (!token) return null;
+
+  const res = await fetch(apiUrl("/api/auth/session"), {
+    headers: authHeaders(),
+  });
+
+  if (!res.ok) {
+    if (res.status === 401) {
+      setAuthToken(null);
+    }
+    return null;
+  }
+
+  const data = (await res.json()) as { authenticated: boolean; user?: { id: string } };
+  return data.authenticated && data.user ? data.user : null;
+}
+
+export function logoutUser(): void {
+  setAuthToken(null);
 }
 
 export interface HealthStatus {
@@ -53,6 +124,7 @@ function buildTurnRequestInit(params: Omit<StreamTurnParams, "onUpdate">): Reque
 
     return {
       method: "POST",
+      headers: authHeaders(),
       body: formData,
       signal: params.signal,
     };
@@ -60,7 +132,7 @@ function buildTurnRequestInit(params: Omit<StreamTurnParams, "onUpdate">): Reque
 
   return {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify({
       prompt: params.prompt,
       conversationId: params.conversationId,
@@ -164,7 +236,7 @@ export async function answerPendingInput(params: {
 }): Promise<AgentTurnResult> {
   const res = await fetch(apiUrl("/api/agent/answer"), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify(params),
   });
 
@@ -184,7 +256,7 @@ export async function answerPendingInput(params: {
 export async function cancelAgentResponse(responseId: string): Promise<AgentTurnResult> {
   const res = await fetch(apiUrl("/api/agent/cancel"), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify({ responseId }),
   });
 

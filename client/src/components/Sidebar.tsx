@@ -1,4 +1,4 @@
-import { MessageSquare, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { LogOut, MessageSquare, Plus, Sparkles, Trash2, X } from "lucide-react";
 import type { Conversation } from "../types/agent";
 
 interface SidebarProps {
@@ -10,6 +10,7 @@ interface SidebarProps {
   onSelectConversation: (id: string) => void;
   onDeleteConversation: (id: string) => void;
   onClearAllConversations: () => void;
+  onLogout?: () => void;
 }
 
 export function Sidebar({
@@ -21,6 +22,7 @@ export function Sidebar({
   onSelectConversation,
   onDeleteConversation,
   onClearAllConversations,
+  onLogout,
 }: SidebarProps) {
   return (
     <>
@@ -119,6 +121,18 @@ export function Sidebar({
 
         <div className="sidebar-footer">
           <span className="sidebar-footer-note">Powered by official fal Agent SDK</span>
+          {onLogout && (
+            <button
+              type="button"
+              className="logout-btn"
+              onClick={onLogout}
+              title="Sign out"
+              aria-label="Sign out"
+            >
+              <LogOut size={14} />
+              <span>Sign out</span>
+            </button>
+          )}
         </div>
       </aside>
     </>

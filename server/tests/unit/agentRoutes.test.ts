@@ -3,7 +3,8 @@ import request from "supertest";
 import type { AgentResponseView, FalClient } from "@fal-ai/client";
 import { createApp } from "../../src/app.js";
 import { AgentService } from "../../src/services/agentService.js";
-import { AppError } from "../../src/config/env.js";
+import { AppError, getServerConfig } from "../../src/config/env.js";
+import { createAuthToken } from "../../src/utils/auth.js";
 
 function createMockResponse(overrides: Partial<AgentResponseView> = {}): AgentResponseView {
   return {
@@ -100,9 +101,14 @@ function createMockFalClient(custom?: {
 
 describe("Agent API Routes", () => {
   const originalFalKey = process.env.FAL_KEY;
+  let authHeader: string;
 
   beforeEach(() => {
     process.env.FAL_KEY = "test-key-id:test-key-secret";
+    process.env.APP_LOGIN_ID = "FALAGENT1";
+    process.env.APP_LOGIN_PASSWORD = "Fal_Agent1";
+    const { authSecret } = getServerConfig();
+    authHeader = `Bearer ${createAuthToken("FALAGENT1", authSecret)}`;
   });
 
   afterAll(() => {
@@ -134,9 +140,31 @@ describe("Agent API Routes", () => {
     expect(res.body.models).toHaveLength(6);
   });
 
+  it("POST /api/auth/login validates credentials and rejects unauthenticated agent calls", async () => {
+    const app = createApp(new AgentService(() => createMockFalClient()));
+
+    const unauthRes = await request(app).post("/api/agent/chat").send({ prompt: "hi" });
+    expect(unauthRes.status).toBe(401);
+    expect(unauthRes.body.error.code).toBe("AUTH_REQUIRED");
+
+    const badLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ id: "FALAGENT1", password: "wrong" });
+    expect(badLogin.status).toBe(401);
+
+    const goodLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ id: "FALAGENT1", password: "Fal_Agent1" });
+    expect(goodLogin.status).toBe(200);
+    expect(goodLogin.body.token).toBeTruthy();
+  });
+
   it("POST /api/agent/chat rejects missing prompt", async () => {
     const app = createApp(new AgentService(() => createMockFalClient()));
-    const res = await request(app).post("/api/agent/chat").send({ prompt: "   " });
+    const res = await request(app)
+      .post("/api/agent/chat")
+      .set("Authorization", authHeader)
+      .send({ prompt: "   " });
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("VALIDATION_ERROR");
@@ -144,10 +172,13 @@ describe("Agent API Routes", () => {
 
   it("POST /api/agent/chat rejects unauthorized model", async () => {
     const app = createApp(new AgentService(() => createMockFalClient()));
-    const res = await request(app).post("/api/agent/chat").send({
-      prompt: "A mountain sunset",
-      model: "fal-ai/kling-video",
-    });
+    const res = await request(app)
+      .post("/api/agent/chat")
+      .set("Authorization", authHeader)
+      .send({
+        prompt: "A mountain sunset",
+        model: "fal-ai/kling-video",
+      });
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("UNAUTHORIZED_MODEL");
@@ -155,14 +186,19 @@ describe("Agent API Routes", () => {
 
   it("POST /api/agent/chat returns 503 when FAL_KEY is missing", async () => {
     delete process.env.FAL_KEY;
+    const { authSecret } = getServerConfig();
+    const fallbackAuth = `Bearer ${createAuthToken("FALAGENT1", authSecret)}`;
     const app = createApp(
       new AgentService(() => {
         throw new AppError("FAL_KEY is not configured.", 503, "MISSING_API_KEY");
       })
     );
-    const res = await request(app).post("/api/agent/chat").send({
-      prompt: "A red apple",
-    });
+    const res = await request(app)
+      .post("/api/agent/chat")
+      .set("Authorization", fallbackAuth)
+      .send({
+        prompt: "A red apple",
+      });
 
     expect(res.status).toBe(503);
     expect(res.body.error.code).toBe("MISSING_API_KEY");
@@ -172,10 +208,13 @@ describe("Agent API Routes", () => {
     const mockClient = createMockFalClient();
     const app = createApp(new AgentService(() => mockClient));
 
-    const res = await request(app).post("/api/agent/chat").send({
-      prompt: "A minimalist red apple",
-      model: "fal-ai/flux/schnell",
-    });
+    const res = await request(app)
+      .post("/api/agent/chat")
+      .set("Authorization", authHeader)
+      .send({
+        prompt: "A minimalist red apple",
+        model: "fal-ai/flux/schnell",
+      });
 
     expect(res.status).toBe(200);
     expect(res.body.conversationId).toBe("conv_abc");
@@ -190,6 +229,7 @@ describe("Agent API Routes", () => {
 
     const badRes = await request(app)
       .post("/api/agent/chat")
+      .set("Authorization", authHeader)
       .field("prompt", "Make studio lighting")
       .attach("image", Buffer.from("not an image"), {
         filename: "notes.txt",
@@ -201,6 +241,7 @@ describe("Agent API Routes", () => {
 
     const goodRes = await request(app)
       .post("/api/agent/chat")
+      .set("Authorization", authHeader)
       .field("prompt", "Turn into studio product photo")
       .field("model", "google/nano-banana-2.1/edit")
       .attach("image", Buffer.from([137, 80, 78, 71]), {
@@ -223,9 +264,12 @@ describe("Agent API Routes", () => {
     });
     const app = createApp(new AgentService(() => mockClient));
 
-    const res = await request(app).post("/api/agent/stream").send({
-      prompt: "A futuristic city",
-    });
+    const res = await request(app)
+      .post("/api/agent/stream")
+      .set("Authorization", authHeader)
+      .send({
+        prompt: "A futuristic city",
+      });
 
     expect(res.status).toBe(200);
     expect(signalAbortedDuringStream).toBe(false);
@@ -241,6 +285,7 @@ describe("Agent API Routes", () => {
 
     const res = await request(app)
       .post("/api/agent/answer")
+      .set("Authorization", authHeader)
       .send({
         responseId: "resp_123",
         inputRequestId: "req_1",

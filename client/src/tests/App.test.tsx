@@ -31,6 +31,8 @@ function buildTurnResult(overrides: Partial<AgentTurnResult> = {}): AgentTurnRes
 describe("AI Creative Agent Frontend", () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem("ai_creative_agent_token_v1", "mock-session-token");
+    vi.spyOn(agentApi, "verifySession").mockResolvedValue({ id: "FALAGENT1" });
     vi.spyOn(agentApi, "fetchHealth").mockResolvedValue({
       ok: true,
       configured: true,
@@ -41,6 +43,26 @@ describe("AI Creative Agent Frontend", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("renders Login screen when unauthenticated and signs in with credentials", async () => {
+    localStorage.removeItem("ai_creative_agent_token_v1");
+    const user = userEvent.setup();
+    const loginSpy = vi
+      .spyOn(agentApi, "loginUser")
+      .mockResolvedValue({ id: "FALAGENT1" });
+
+    render(<App />);
+
+    expect(screen.getByText("Sign in to access the creative workspace")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Login ID"), "FALAGENT1");
+    await user.type(screen.getByLabelText("Password"), "Fal_Agent1");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Creative prompt")).toBeInTheDocument();
+    });
+    expect(loginSpy).toHaveBeenCalledWith("FALAGENT1", "Fal_Agent1");
   });
 
   it("renders Welcome screen with title, prompt input, and example prompts", async () => {

@@ -4,9 +4,14 @@ import {
   answerPendingInput,
   cancelAgentResponse,
   fetchHealth,
+  getAuthToken,
+  loginUser,
+  logoutUser,
   streamAgentTurn,
+  verifySession,
 } from "./api/agentApi";
 import { ChatWorkspace } from "./components/ChatWorkspace";
+import { LoginScreen } from "./components/LoginScreen";
 import type { PromptSubmitPayload } from "./components/PromptComposer";
 import { Sidebar } from "./components/Sidebar";
 import { WelcomeScreen } from "./components/WelcomeScreen";
@@ -45,6 +50,9 @@ function createId(prefix: string): string {
 }
 
 export function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() =>
+    Boolean(getAuthToken())
+  );
   const [conversations, setConversations] = useState<Conversation[]>(() =>
     loadConversations()
   );
@@ -64,10 +72,34 @@ export function App() {
   }, [conversations]);
 
   useEffect(() => {
+    if (!getAuthToken()) return;
+    verifySession()
+      .then((user) => {
+        if (!user) setIsAuthenticated(false);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
     fetchHealth()
       .then((health) => setServerConfigured(health.configured))
       .catch(() => setServerConfigured(null));
-  }, []);
+  }, [isAuthenticated]);
+
+  const handleLogin = async (id: string, password: string) => {
+    await loginUser(id, password);
+    setIsAuthenticated(true);
+  };
+
+  const handleLogout = () => {
+    logoutUser();
+    setIsAuthenticated(false);
+  };
+
+  if (!isAuthenticated) {
+    return <LoginScreen onLogin={handleLogin} />;
+  }
 
   const activeConversation =
     conversations.find((c) => c.id === activeConversationId) ?? null;
@@ -278,6 +310,7 @@ export function App() {
         onSelectConversation={(id) => setActiveConversationId(id)}
         onDeleteConversation={handleDeleteConversation}
         onClearAllConversations={handleClearAll}
+        onLogout={handleLogout}
       />
 
       <main className="main-area">

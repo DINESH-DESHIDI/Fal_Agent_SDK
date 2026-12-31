@@ -4,7 +4,18 @@ import { AppError, getServerConfig } from "../config/env.js";
 import { AUTHORIZED_MODELS, validateModelSelection } from "../config/models.js";
 import { handleOptionalImageUpload } from "../middleware/upload.js";
 import { AgentService } from "../services/agentService.js";
+import {
+  createAuthToken,
+  extractBearerToken,
+  requireAuth,
+  verifyAuthToken,
+} from "../utils/auth.js";
 import { mapErrorToHttp } from "../utils/errors.js";
+
+const loginBodySchema = z.object({
+  id: z.string().trim().min(1, "Login ID is required."),
+  password: z.string().min(1, "Password is required."),
+});
 
 const chatBodySchema = z.object({
   prompt: z.string().trim().min(1, "Prompt is required.").max(4000, "Prompt must be 4000 characters or fewer."),
@@ -82,11 +93,63 @@ export function createAgentRouter(agentService: AgentService = new AgentService(
     });
   });
 
+  router.post("/auth/login", (req: Request, res: Response, next: NextFunction) => {
+    const parsed = loginBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      next(new AppError(firstIssue?.message ?? "Invalid credentials.", 400, "VALIDATION_ERROR"));
+      return;
+    }
+
+    const config = getServerConfig();
+    if (!config.loginId || !config.loginPassword) {
+      next(
+        new AppError(
+          "Login credentials are not configured on the server.",
+          503,
+          "AUTH_NOT_CONFIGURED"
+        )
+      );
+      return;
+    }
+
+    if (
+      parsed.data.id !== config.loginId ||
+      parsed.data.password !== config.loginPassword
+    ) {
+      next(new AppError("Invalid login ID or password.", 401, "INVALID_CREDENTIALS"));
+      return;
+    }
+
+    const token = createAuthToken(parsed.data.id, config.authSecret);
+    res.json({
+      token,
+      user: { id: parsed.data.id },
+    });
+  });
+
+  router.get("/auth/session", (req: Request, res: Response, next: NextFunction) => {
+    const token = extractBearerToken(req);
+    const config = getServerConfig();
+    const payload = token ? verifyAuthToken(token, config.authSecret) : null;
+    if (!payload) {
+      next(new AppError("Not authenticated.", 401, "AUTH_REQUIRED"));
+      return;
+    }
+
+    res.json({
+      authenticated: true,
+      user: { id: payload.sub },
+    });
+  });
+
   router.get("/models", (_req: Request, res: Response) => {
     res.json({
       models: AUTHORIZED_MODELS,
     });
   });
+
+  router.use("/agent", requireAuth);
 
   router.post(
     "/agent/chat",
